@@ -173,9 +173,51 @@
   .print-head h1{color:var(--blue);font-size:22px}
   .print-head .pm{color:var(--maroon);font-weight:700;margin-top:4px}
   .print-head .pd{color:#444;font-size:13px;margin-top:2px}
+
+  /* ---------- Login gate ---------- */
+  .loginGate{position:fixed;inset:0;z-index:1000;background:linear-gradient(135deg,var(--blue),#002c45);display:flex;align-items:center;justify-content:center;padding:20px}
+  .loginCard{background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,.35);width:100%;max-width:380px;padding:30px 28px;text-align:center}
+  .loginCard .lemblem{width:60px;height:60px;border-radius:50%;background:var(--maroon);color:var(--yellow);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;margin:0 auto 14px;border:3px solid var(--yellow)}
+  .loginCard h2{color:var(--blue);font-size:18px;margin-bottom:2px}
+  .loginCard .lsub{color:var(--muted);font-size:12.5px;margin-bottom:20px}
+  .loginCard label.field{text-align:left;margin-bottom:12px}
+  .loginCard input[type=text],.loginCard input[type=password]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--text)}
+  .loginCard input:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(0,65,101,.12)}
+  .loginCard .lrow{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--muted);margin:2px 0 16px}
+  .loginCard .btn{width:100%;padding:11px;font-size:15px}
+  .loginErr{color:var(--red);font-size:12.5px;min-height:18px;margin-top:10px;font-weight:600}
+  .loginCard .lfoot{margin-top:18px;font-size:11px;color:var(--muted)}
+
+  /* ---------- Header auth chip ---------- */
+  header.app .authchip{display:flex;align-items:center;gap:10px}
+  header.app .authchip .who{font-size:12px;line-height:1.25;text-align:right;max-width:160px}
+  header.app .authchip .who b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header.app .authchip .who span{opacity:.75;font-size:11px}
+
+  /* ---------- Manage users ---------- */
+  .role-tag{display:inline-block;font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:999px}
+  .role-admin{background:#fdeef0;color:#7d2230}
+  .role-member{background:#e9f0fb;color:#1c4d8f}
+  .draft-banner{background:#fff6d9;border:1px solid #e8d48a;color:#8a6a06;border-radius:8px;padding:9px 12px;font-size:12.5px;margin-bottom:12px;line-height:1.5}
+  @media print{.loginGate{display:none!important}}
 </style>
 </head>
 <body>
+
+<!-- ============ Login gate ============ -->
+<div class="loginGate" id="loginGate">
+  <form class="loginCard" id="loginForm" autocomplete="off">
+    <div class="lemblem">TM</div>
+    <h2>海南会馆华语讲演会</h2>
+    <div class="lsub">会议管理系统 · 请登录</div>
+    <label class="field"><span>用户 ID</span><input type="text" id="loginId" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="请输入用户 ID"></label>
+    <label class="field"><span>密码</span><input type="password" id="loginPw" autocomplete="current-password" placeholder="请输入密码"></label>
+    <div class="lrow"><input type="checkbox" id="loginRemember" checked><label for="loginRemember" style="cursor:pointer">在本设备上保持登录（30 天）</label></div>
+    <button type="submit" class="btn" id="loginBtn">登录</button>
+    <div class="loginErr" id="loginErr"></div>
+    <div class="lfoot">仅限本会授权人员使用</div>
+  </form>
+</div>
 
 <header class="app">
   <div class="brand">
@@ -189,6 +231,10 @@
   <div class="meeting-pick">
     <select id="meetingSelect" title="选择会议"></select>
     <button class="hbtn" id="newMeetingBtn">+ 新建会议</button>
+  </div>
+  <div class="authchip" id="authChip" style="display:none">
+    <div class="who"><b id="authName">—</b><span id="authRole"></span></div>
+    <button class="hbtn" id="logoutBtn" title="退出登录">退出</button>
   </div>
 </header>
 
@@ -430,6 +476,25 @@
       </div>
     </div>
 
+    <div class="card" id="manageUsersCard" style="display:none">
+      <div class="toolbar no-print" style="justify-content:space-between">
+        <div><h2 style="margin-bottom:2px">管理用户</h2><div class="hint" style="margin:0">登录系统的用户账号（仅管理员可见）。修改后请点「发布 / 复制名单」发给维护者更新网站，才会对所有设备生效。</div></div>
+        <button class="btn sm" id="addUserBtn">+ 添加用户</button>
+      </div>
+      <div id="draftBanner" class="draft-banner" style="display:none"></div>
+      <div style="overflow-x:auto">
+        <table id="usersTable">
+          <thead><tr><th>用户 ID</th><th>姓名</th><th>权限</th><th class="no-print" style="width:230px;text-align:right">操作</th></tr></thead>
+          <tbody id="usersBody"></tbody>
+        </table>
+      </div>
+      <div class="toolbar no-print" style="margin-top:14px">
+        <button class="btn maroon sm" id="publishUsersBtn">📤 发布 / 复制名单</button>
+        <button class="btn ghost sm" id="downloadUsersBtn">⬇ 下载名单文件</button>
+        <button class="btn ghost sm" id="discardDraftBtn" style="display:none">放弃本机草稿</button>
+      </div>
+    </div>
+
     <div class="card">
       <h2>危险操作</h2>
       <div class="hint">将从本电脑永久删除数据，请先导出备份。</div>
@@ -468,6 +533,204 @@ const $  = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => (s==null?"":String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DEFAULT_CLUB = "海南会馆华语讲演会";
+
+/* ============================================================
+   AUTH  ·  User-ID login (front-door soft gate; the page source
+   is public, so passwords are PBKDF2-hashed — not readable here,
+   but a login on a static page is deterrence, not hard security).
+   ============================================================ */
+/* USERS_START — published account list. To change it for everyone,
+   edit this array (via the in-app "管理用户" panel → 发布) and redeploy. */
+const BAKED_USERS = [
+  {id:"admin", name:"管理员", role:"admin", salt:"WsYxUodLq/9QG6QhnVd7AQ==", hash:"rraPuIJu5t9909OLw9omc5KkAqgisTpp77Vj4LXlJlA="}
+];
+/* USERS_END */
+const USERS_DRAFT_KEY = "tm_users_draft_v1";
+const AUTH_KEY = "tm_auth_v1";
+const PBKDF2_ITER = 150000;
+let CURRENT_USER = null;
+let loginFails = 0, lockUntil = 0;
+
+/* --- account list (baked = published; draft = local, unpublished) --- */
+function getUsers(){
+  try{ const d=localStorage.getItem(USERS_DRAFT_KEY); if(d){ const a=JSON.parse(d); if(Array.isArray(a)) return a; } }catch(e){}
+  return BAKED_USERS.map(u=>Object.assign({},u));
+}
+function hasDraft(){ return !!localStorage.getItem(USERS_DRAFT_KEY); }
+function setDraft(list){ localStorage.setItem(USERS_DRAFT_KEY, JSON.stringify(list)); }
+function clearDraft(){ localStorage.removeItem(USERS_DRAFT_KEY); }
+
+/* --- PBKDF2 (Web Crypto; matches Node pbkdf2 used to bake the admin) --- */
+function b64ToBytes(b64){ const bin=atob(b64); const a=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i); return a; }
+function bytesToB64(buf){ const a=new Uint8Array(buf); let bin=""; for(let i=0;i<a.length;i++)bin+=String.fromCharCode(a[i]); return btoa(bin); }
+function randSaltB64(){ const s=new Uint8Array(16); crypto.getRandomValues(s); return bytesToB64(s); }
+async function pbkdf2(pw, saltB64){
+  const key=await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2", salt:b64ToBytes(saltB64), iterations:PBKDF2_ITER, hash:"SHA-256"}, key, 256);
+  return bytesToB64(bits);
+}
+async function makeCred(pw){ const salt=randSaltB64(); return {salt, hash:await pbkdf2(pw,salt)}; }
+async function verifyPw(pw, user){ try{ return (await pbkdf2(pw,user.salt))===user.hash; }catch(e){ return false; } }
+
+/* --- session --- */
+function readAuth(){
+  for(const store of [sessionStorage, localStorage]){
+    try{
+      const raw=store.getItem(AUTH_KEY); if(!raw) continue;
+      const a=JSON.parse(raw);
+      if(a && a.id && (!a.exp || a.exp>Date.now())){
+        const u=getUsers().find(x=>x.id.toLowerCase()===String(a.id).toLowerCase());
+        if(u) return {id:u.id, name:u.name, role:u.role};
+      }
+      store.removeItem(AUTH_KEY);
+    }catch(e){}
+  }
+  return null;
+}
+function writeAuth(user, remember){
+  const payload=JSON.stringify({id:user.id, exp: remember? Date.now()+30*86400000 : 0});
+  if(remember){ localStorage.setItem(AUTH_KEY,payload); sessionStorage.removeItem(AUTH_KEY); }
+  else { sessionStorage.setItem(AUTH_KEY,payload); localStorage.removeItem(AUTH_KEY); }
+}
+function clearAuth(){ localStorage.removeItem(AUTH_KEY); sessionStorage.removeItem(AUTH_KEY); }
+
+/* --- login / logout --- */
+async function doLogin(e){
+  if(e) e.preventDefault();
+  const errEl=$("#loginErr");
+  if(Date.now()<lockUntil){ errEl.textContent="尝试过多，请 30 秒后再试。"; return; }
+  if(!(window.crypto && crypto.subtle)){ errEl.textContent="此浏览器不支持安全登录，请改用 Edge 或 Chrome 打开。"; return; }
+  const id=$("#loginId").value.trim(), pw=$("#loginPw").value;
+  if(!id||!pw){ errEl.textContent="请输入用户 ID 和密码。"; return; }
+  const u=getUsers().find(x=>x.id.toLowerCase()===id.toLowerCase());
+  const ok = u ? await verifyPw(pw,u) : false;
+  if(ok){
+    loginFails=0; errEl.textContent="";
+    writeAuth(u, $("#loginRemember").checked);
+    $("#loginPw").value="";
+    enterApp({id:u.id,name:u.name,role:u.role});
+  }else{
+    loginFails++;
+    errEl.textContent="用户 ID 或密码不正确。";
+    if(loginFails>=5){ lockUntil=Date.now()+30000; errEl.textContent="尝试过多，请 30 秒后再试。"; }
+  }
+}
+function enterApp(user){
+  CURRENT_USER=user;
+  $("#loginGate").style.display="none";
+  $("#authChip").style.display="flex";
+  $("#authName").textContent=user.name||user.id;
+  $("#authRole").textContent=user.role==="admin"?"管理员":"会员";
+  applyRoleVisibility();
+}
+function doLogout(){
+  clearAuth(); CURRENT_USER=null;
+  $("#authChip").style.display="none";
+  $("#loginId").value=""; $("#loginPw").value=""; $("#loginErr").textContent="";
+  $("#loginGate").style.display="flex";
+  setTimeout(()=>$("#loginId").focus(),50);
+}
+function applyRoleVisibility(){
+  const isAdmin = !!(CURRENT_USER && CURRENT_USER.role==="admin");
+  const mc=$("#manageUsersCard"); if(mc) mc.style.display= isAdmin? "block":"none";
+  if(isAdmin) renderUsers();
+}
+
+/* --- manage users (admin) --- */
+function renderUsers(){
+  const list=getUsers(), b=$("#usersBody");
+  b.innerHTML=list.map(u=>`<tr data-id="${esc(u.id)}">
+    <td><b>${esc(u.id)}</b></td><td>${esc(u.name||"")}</td>
+    <td><span class="role-tag role-${u.role==='admin'?'admin':'member'}">${u.role==='admin'?'管理员':'会员'}</span></td>
+    <td class="no-print"><div class="row-actions">
+      <button class="btn ghost sm rpw">改密码</button>
+      <button class="btn ghost sm rrole">${u.role==='admin'?'设为会员':'设为管理员'}</button>
+      <button class="btn danger sm rdel">✕</button>
+    </div></td></tr>`).join("") || `<tr><td colspan="4" class="empty">暂无用户。</td></tr>`;
+  b.querySelectorAll("tr").forEach(tr=>{
+    const id=tr.dataset.id; if(!id)return;
+    tr.querySelector(".rpw")?.addEventListener("click",()=>resetUserPw(id));
+    tr.querySelector(".rrole")?.addEventListener("click",()=>toggleUserRole(id));
+    tr.querySelector(".rdel")?.addEventListener("click",()=>removeUser(id));
+  });
+  updateDraftBanner();
+}
+function updateDraftBanner(){
+  const bn=$("#draftBanner"), dd=$("#discardDraftBtn");
+  if(hasDraft()){
+    bn.style.display="block";
+    bn.innerHTML="⚠️ 本机已有<b>未发布</b>的用户改动，目前只在本设备生效。请点「发布 / 复制名单」把名单发给维护者更新网站与离线版，其他设备才会同步。";
+    if(dd)dd.style.display="inline-block";
+  }else{
+    bn.style.display="none";
+    if(dd)dd.style.display="none";
+  }
+}
+async function addUserFlow(){
+  const id=(prompt("新用户 ID（用于登录，建议用英文或拼音，不含空格）：")||"").trim();
+  if(!id) return;
+  if(/\s/.test(id)){ alert("用户 ID 不能含空格。"); return; }
+  if(getUsers().some(u=>u.id.toLowerCase()===id.toLowerCase())){ alert("该用户 ID 已存在。"); return; }
+  const name=(prompt("姓名（显示用）：", id)||"").trim()||id;
+  const pw=(prompt("设置登录密码（至少 4 位）：")||"");
+  if(pw.length<4){ if(pw.length)alert("密码太短，已取消。"); return; }
+  const isAdmin=confirm("是否设为管理员？\n\n确定＝管理员（可管理用户账号）\n取消＝普通会员");
+  const cred=await makeCred(pw);
+  const list=getUsers(); list.push({id,name,role:isAdmin?"admin":"member",salt:cred.salt,hash:cred.hash});
+  setDraft(list); renderUsers();
+  alert("已添加用户「"+name+"」。\n\n记得点「发布 / 复制名单」通知维护者更新网站，新账号才能在其他设备登录。");
+}
+async function resetUserPw(id){
+  const pw=prompt("为「"+id+"」设置新密码（至少 4 位）：")||"";
+  if(pw.length<4){ if(pw.length)alert("密码太短，已取消。"); return; }
+  const list=getUsers(), u=list.find(x=>x.id===id); if(!u)return;
+  const cred=await makeCred(pw); u.salt=cred.salt; u.hash=cred.hash;
+  setDraft(list); renderUsers(); alert("已更新密码。记得发布名单。");
+}
+function toggleUserRole(id){
+  const list=getUsers(), u=list.find(x=>x.id===id); if(!u)return;
+  if(u.role==="admin" && list.filter(x=>x.role==="admin").length<=1){ alert("至少需保留一位管理员。"); return; }
+  u.role = u.role==="admin"?"member":"admin";
+  setDraft(list); renderUsers();
+}
+function removeUser(id){
+  const list=getUsers(), u=list.find(x=>x.id===id); if(!u)return;
+  if(CURRENT_USER && CURRENT_USER.id===id){ alert("不能删除当前登录的自己。"); return; }
+  if(u.role==="admin" && list.filter(x=>x.role==="admin").length<=1){ alert("不能删除最后一位管理员。"); return; }
+  if(!confirm("删除用户「"+(u.name||id)+"」？发布后其将无法登录。")) return;
+  setDraft(list.filter(x=>x.id!==id)); renderUsers();
+}
+function usersBlockText(){
+  const lines=getUsers().map(u=>
+    `  {id:${JSON.stringify(u.id)}, name:${JSON.stringify(u.name||"")}, role:${JSON.stringify(u.role)}, salt:${JSON.stringify(u.salt)}, hash:${JSON.stringify(u.hash)}}`
+  ).join(",\n");
+  return "const BAKED_USERS = [\n"+lines+"\n];";
+}
+async function publishUsers(){
+  const txt=usersBlockText();
+  try{
+    await navigator.clipboard.writeText(txt);
+    alert("用户名单已复制到剪贴板。\n\n请把它发给系统维护者（王振钦）更新网站与离线版；发布后所有设备即可使用新账号。");
+  }catch(e){
+    window.prompt("请复制以下用户名单，发给维护者更新：", txt);
+  }
+}
+function downloadUsers(){
+  const blob=new Blob([usersBlockText()+"\n"],{type:"text/plain"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="讲演会用户名单-"+new Date().toISOString().slice(0,10)+".txt"; a.click(); URL.revokeObjectURL(a.href);
+}
+function initAuth(){
+  $("#loginForm").addEventListener("submit",doLogin);
+  $("#logoutBtn").addEventListener("click",doLogout);
+  $("#addUserBtn").addEventListener("click",addUserFlow);
+  $("#publishUsersBtn").addEventListener("click",publishUsers);
+  $("#downloadUsersBtn").addEventListener("click",downloadUsers);
+  $("#discardDraftBtn").addEventListener("click",()=>{ if(confirm("放弃本机未发布的用户改动，恢复到已发布名单？")){ clearDraft(); renderUsers(); } });
+  const u=readAuth();
+  if(u){ enterApp(u); }
+  else{ $("#loginGate").style.display="flex"; setTimeout(()=>$("#loginId").focus(),60); }
+}
 
 /* ---------- Role definitions ---------- */
 const ROLE_DEFS = [
@@ -1062,6 +1325,7 @@ function importData(e){
 bind();
 renderAll();
 timerTargetChanged();
+initAuth();
 </script>
 </body>
 </html>
