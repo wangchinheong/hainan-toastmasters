@@ -174,6 +174,7 @@
   .print-head h1{color:var(--blue);font-size:22px}
   .print-head .pm{color:var(--maroon);font-weight:700;margin-top:4px}
   .print-head .pd{color:#444;font-size:13px;margin-top:2px}
+  .print-head .pc{color:var(--muted);font-size:12px;margin-top:3px}
   .print-head img.plogo{display:block;width:150px;height:auto;margin:0 auto 8px}
 
   /* ---------- Login gate ---------- */
@@ -290,6 +291,7 @@
       <div class="print-head">
         <img class="plogo" alt="海南会馆华语讲演会">
         <h1 id="pp_club">海南会馆华语讲演会</h1>
+        <div class="pc" id="pp_clubno"></div>
         <div class="pm" id="pp_meeting">会议议程</div>
         <div class="pd" id="pp_details"></div>
       </div>
@@ -1200,6 +1202,7 @@ function renderCommitteePrint(){
 function renderPrintHead(){
   const m=cur(), s=state.settings;
   $("#pp_club").textContent=s.club||DEFAULT_CLUB;
+  $("#pp_clubno").textContent = s.clubno ? "分会编号 "+s.clubno : "";
   $("#pp_meeting").textContent=`第 ${m.no||""} 次例会${m.theme?"  ·  主题："+m.theme:""}`;
   const d=m.date?new Date(m.date+"T00:00").toLocaleDateString('zh-CN',{weekday:'long',year:'numeric',month:'long',day:'numeric'}):"";
   $("#pp_details").textContent=[d,m.time,m.venue].filter(Boolean).join("  ·  ");
