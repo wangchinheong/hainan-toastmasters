@@ -204,6 +204,16 @@
   .draft-banner{background:#fff6d9;border:1px solid #e8d48a;color:#8a6a06;border-radius:8px;padding:9px 12px;font-size:12.5px;margin-bottom:12px;line-height:1.5}
   @media print{.loginGate{display:none!important}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  .cloudstat{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;align-self:center;margin-right:10px;background:rgba(255,255,255,.92)}
+  .cloudstat.ok{color:#0a7d33}
+  .cloudstat.busy{color:#8a6d00}
+  .cloudstat.off{color:#b23333}
+  .syncbanner{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:9999;background:#14324f;color:#fff;padding:9px 14px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px;display:none}
+  .syncbanner button{margin-left:6px;background:#2b82d9;color:#fff;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;font-size:13px}
+  @media print{ .cloudstat,.syncbanner{display:none!important} }
+</style>
 </head>
 <body>
 
@@ -235,6 +245,7 @@
     <select id="meetingSelect" title="选择会议"></select>
     <button class="hbtn" id="newMeetingBtn">+ 新建会议</button>
   </div>
+  <span id="cloudStat" class="cloudstat off" title="云端同步状态">▪ 本地</span>
   <div class="authchip" id="authChip" style="display:none">
     <div class="who"><b id="authName">—</b><span id="authRole"></span></div>
     <button class="hbtn" id="logoutBtn" title="退出登录">退出</button>
@@ -534,6 +545,12 @@
    ============================================================ */
 "use strict";
 const LS_KEY = "tm_meeting_system_v1";
+
+/* ---------- Cloud sync config (Supabase) ---------- */
+const SUPA_URL = "https://esnpzobrnlrmohsabaeb.supabase.co";
+const SUPA_KEY = "sb_publishable_ex3Y96bbBzcQXXuadF1Hhw_CWtWYyVC";
+const CLOUD_ON = !!(window.supabase && SUPA_URL && SUPA_KEY);
+const sb = CLOUD_ON ? window.supabase.createClient(SUPA_URL, SUPA_KEY) : null;
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const $  = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
@@ -845,7 +862,7 @@ function normalize(s){
   if(!s.currentId && s.meetings[0]) s.currentId=s.meetings[0].id;
   return s;
 }
-function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); cloudPush(); }
 function cur(){ return state.meetings.find(m=>m.id===state.currentId) || state.meetings[0]; }
 
 /* ---------- Helpers ---------- */
@@ -1288,7 +1305,17 @@ function bind(){
   $("#c_term").addEventListener("change",e=>{ state.committee.term=e.target.value; save(); renderCommitteePrint(); });
   $("#printCommitteeBtn").addEventListener("click",()=>{ renderCommitteePrint(); printView("committee"); });
   $("#deleteMeetingBtn").addEventListener("click",()=>deleteMeeting(state.currentId));
-  $("#wipeBtn").addEventListener("click",()=>{ if(!confirm("清除本电脑上的全部数据？请先导出备份。此操作无法撤销。"))return; if(!confirm("确定要清除全部数据吗？"))return; localStorage.removeItem(LS_KEY); state=load(); renderAll(); });
+  $("#wipeBtn").addEventListener("click",()=>{
+    if(CLOUD_ON){
+      if(!confirm("重新从云端载入数据？本机的本地缓存将被清除，并以云端的最新数据为准。"))return;
+      localStorage.removeItem(LS_KEY);
+      if(cloudReady){ cloudPull(); } else { state=load(); renderAll(); }
+      return;
+    }
+    if(!confirm("清除本电脑上的全部数据？请先导出备份。此操作无法撤销。"))return;
+    if(!confirm("确定要清除全部数据吗？"))return;
+    localStorage.removeItem(LS_KEY); state=load(); renderAll();
+  });
 
   // records
   $("#exportBtn").addEventListener("click",exportData);
@@ -1321,12 +1348,185 @@ function importData(e){
     try{
       const s=JSON.parse(r.result);
       if(!s.meetings) throw new Error("不是有效的备份文件。");
-      if(!confirm("还原此备份？将替换本电脑上的全部现有数据。")) return;
+      if(!confirm(CLOUD_ON ? "还原此备份？将以此备份替换云端的全部数据（所有登录的设备都会同步更新）。" : "还原此备份？将替换本电脑上的全部现有数据。")) return;
       state=normalize(s); save(); renderAll(); alert("备份已还原。");
     }catch(err){ alert("无法读取该文件："+err.message); }
     e.target.value="";
   };
   r.readAsText(file);
+}
+
+/* ============================================================
+   CLOUD SYNC (Supabase) — shared live data across all devices
+   ============================================================ */
+const GLOBAL_ID = "__global__";
+let cloudReady = false;      // true once the first pull/seed has completed
+let applyingRemote = false;  // guard: don't push while applying a remote change
+let lastSynced = {};         // doc id -> JSON of the data we last pushed/saw
+let recentPush = {};         // doc id -> timestamp of our last write (echo guard)
+let pushTimer = null;
+let pendingRemote = false;
+
+function setCloudStatus(st){
+  const el = document.getElementById('cloudStat');
+  if(!el) return;
+  const map = {
+    synced:  {t:"\u2601 \u5df2\u540c\u6b65",       c:"ok"},
+    syncing: {t:"\u21bb \u540c\u6b65\u4e2d\u2026", c:"busy"},
+    offline: {t:"\u26a0 \u79bb\u7ebf\uff08\u672c\u5730\uff09", c:"off"},
+    local:   {t:"\u25aa \u672c\u5730",             c:"off"}
+  };
+  const m = map[st] || map.local;
+  el.textContent = m.t;
+  el.className = "cloudstat " + m.c;
+}
+
+function stateToDocs(){
+  const docs = {};
+  docs[GLOBAL_ID] = { settings: state.settings, committee: state.committee, members: state.members };
+  state.meetings.forEach(m => { docs[m.id] = m; });
+  return docs;
+}
+
+function resetBaseline(){
+  const docs = stateToDocs();
+  lastSynced = {};
+  Object.keys(docs).forEach(id => { lastSynced[id] = JSON.stringify(docs[id]); });
+}
+
+function applyDocs(rows){
+  const g = rows.find(r => r.id === GLOBAL_ID);
+  const meetings = rows.filter(r => r.id !== GLOBAL_ID).map(r => r.data);
+  if(g && g.data){
+    state.settings  = g.data.settings  || state.settings;
+    state.committee = g.data.committee || state.committee;
+    state.members   = g.data.members   || state.members;
+  }
+  state.meetings = meetings;
+  state = normalize(state);
+  if(!state.meetings.find(m => m.id === state.currentId))
+    state.currentId = state.meetings[0] ? state.meetings[0].id : null;
+  resetBaseline();
+}
+
+async function cloudPull(){
+  if(!CLOUD_ON) return false;
+  try{
+    const { data, error } = await sb.from('tm_docs').select('id,kind,data');
+    if(error) throw error;
+    if(data && data.length){
+      applyingRemote = true;
+      applyDocs(data);
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      applyingRemote = false;
+      cloudReady = true;
+      setCloudStatus('synced');
+      renderAll();
+    } else {
+      // Cloud is empty: seed it with whatever this device currently holds.
+      cloudReady = true;
+      lastSynced = {};
+      await doPush(true);
+      setCloudStatus('synced');
+    }
+    return true;
+  }catch(e){
+    applyingRemote = false;
+    console.warn('cloudPull failed', e);
+    setCloudStatus('offline');
+    return false;
+  }
+}
+
+function cloudPush(){
+  if(!CLOUD_ON || !cloudReady || applyingRemote) return;
+  clearTimeout(pushTimer);
+  setCloudStatus('syncing');
+  pushTimer = setTimeout(() => doPush(false), 500);
+}
+
+async function doPush(force){
+  if(!CLOUD_ON || !cloudReady) return;
+  const docs = stateToDocs();
+  const ids = Object.keys(docs);
+  const ups = [];
+  ids.forEach(id => {
+    const js = JSON.stringify(docs[id]);
+    if(force || lastSynced[id] !== js)
+      ups.push({ id, kind: (id===GLOBAL_ID ? 'global' : 'meeting'), data: docs[id] });
+  });
+  const dels = Object.keys(lastSynced).filter(id => !ids.includes(id));
+  try{
+    if(ups.length){
+      const { error } = await sb.from('tm_docs').upsert(ups, { onConflict:'id' });
+      if(error) throw error;
+      const now = Date.now();
+      ups.forEach(u => { lastSynced[u.id] = JSON.stringify(u.data); recentPush[u.id] = now; });
+    }
+    if(dels.length){
+      const { error } = await sb.from('tm_docs').delete().in('id', dels);
+      if(error) throw error;
+      const now = Date.now();
+      dels.forEach(id => { delete lastSynced[id]; recentPush[id] = now; });
+    }
+    setCloudStatus('synced');
+  }catch(e){
+    console.warn('cloudPush failed', e);
+    setCloudStatus('offline');
+  }
+}
+
+function cloudSubscribe(){
+  if(!CLOUD_ON) return;
+  sb.channel('tm_docs_rt')
+    .on('postgres_changes', { event:'*', schema:'public', table:'tm_docs' }, onRemoteChange)
+    .subscribe();
+}
+
+function onRemoteChange(payload){
+  const row = (payload.new && payload.new.id) ? payload.new : payload.old;
+  if(!row || !row.id) return;
+  const id = row.id;
+  // Ignore the echo of our own recent writes.
+  if(recentPush[id] && (Date.now() - recentPush[id] < 4000)) return;
+  // If the user is mid-edit, defer the refresh so we don't clobber their typing.
+  if(isEditingActive()){ pendingRemote = true; showSyncBanner(); return; }
+  cloudPull();
+}
+
+function isEditingActive(){
+  const el = document.activeElement;
+  if(!el) return false;
+  const t = (el.tagName||'').toLowerCase();
+  return t==='input' || t==='textarea' || t==='select' || el.isContentEditable;
+}
+
+function showSyncBanner(){
+  let b = document.getElementById('syncBanner');
+  if(!b){
+    b = document.createElement('div');
+    b.id = 'syncBanner';
+    b.className = 'syncbanner';
+    b.innerHTML = '\u2601 \u6709\u65b0\u7684\u66f4\u65b0 \u00b7 <button id="syncNow">\u70b9\u6b64\u5237\u65b0</button>';
+    document.body.appendChild(b);
+    b.querySelector('#syncNow').addEventListener('click', ()=>{ hideSyncBanner(); cloudPull(); });
+  }
+  b.style.display = 'block';
+}
+function hideSyncBanner(){ const b=document.getElementById('syncBanner'); if(b) b.style.display='none'; pendingRemote=false; }
+
+async function cloudInit(){
+  if(!CLOUD_ON){ setCloudStatus('local'); return; }
+  setCloudStatus('syncing');
+  await cloudPull();
+  cloudSubscribe();
+  // When the user stops editing, apply any update that arrived meanwhile.
+  document.addEventListener('focusout', ()=>{ setTimeout(()=>{ if(pendingRemote && !isEditingActive()){ hideSyncBanner(); cloudPull(); } }, 300); });
+  // Re-sync when the tab regains focus or the network comes back.
+  window.addEventListener('online', ()=> cloudPull());
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') cloudPull(); });
+  // Fallback poll: self-heal if a realtime connection ever drops (only while visible & idle).
+  setInterval(()=>{ if(CLOUD_ON && cloudReady && document.visibilityState==='visible' && !isEditingActive()) cloudPull(); }, 45000);
 }
 
 /* ---------- Print logos (use the single embedded copy; <img> prints reliably) ---------- */
@@ -1342,6 +1542,7 @@ renderAll();
 timerTargetChanged();
 initAuth();
 setPrintLogos();
+cloudInit();
 </script>
 </body>
 </html>
